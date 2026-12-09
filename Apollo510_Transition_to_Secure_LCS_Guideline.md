@@ -3,8 +3,8 @@
 *A step-by-step guide to configuring Secure Boot and transitioning to Secure LCS*
 
 **Author:** Mariusz Łacina  
-**Document version:** 1.2  
-**Date:** November 25, 2026
+**Document version:** 1.4  
+**Date:** December 9, 2026
 
 ## Disclaimer and Responsibility
 
@@ -164,7 +164,7 @@ Table 1 presents the 4 MiB MRAM memory map adopted for the Apollo510 secure prov
 
 **Table 1. Apollo510 MRAM Memory Map**
 
-| Region | Start | Stop | Size (KiB) |
+|  | Start | Stop | Size (KiB) |
 | --- | --- | --- | --- |
 | Secure Boot Loader (SBL) | 0x00400000 | 0x0040FFFF | 64 KiB |
 | Application | 0x00410000 | 0x005FBFFF | 1968 KiB |
@@ -915,7 +915,7 @@ This file contains the OEM security configuration, including the Boot Override a
 
 **IMPORTANT — Recovery Interface**
 
-Before transitioning the device to Secure Enabled LCS, ensure that GPIO93 and the selected UART0 pins are physically accessible on the target hardware.
+Before transitioning the device to Secure Enabled LCS, ensure that GPIO93 and the selected UART0 pins are physically accessible on the target hardware. The UART TX/RX pins are selected and programmed in the chapter 9.1. Generate the INFO0 Configuration Image.
 
 Incorrect Boot Override or wired interface configuration can prevent communication with the Secure Bootloader after the lifecycle transition.
 
@@ -1598,6 +1598,11 @@ Check the file size:
 stat -c '%n: %s bytes' ./info0.bin
 ```
 
+Expected result:
+
+```text
+./info0.bin: 256 bytes
+```
 
 ### 9.2. Generate the Certificate Chain Pointer Table
 
@@ -2013,17 +2018,24 @@ Once the device has entered Secure Enabled LCS, unrestricted SWD debugging is di
 
 ### 10.5. Verify Secure LCS and Secure Boot Configuration Using UART
 
-After completing OEM provisioning, verify the device security configuration using the Secure Bootloader UART wired interface.
+After completing OEM provisioning, use the Secure Bootloader UART wired interface to retrieve device status and security configuration information.
 
-The Boot Override mechanism allows communication with the Secure Bootloader independently of the installed customer application.
+The Boot Override mechanism provides access to the Secure Bootloader independently of the installed customer application. The INFO0 configuration prepared in Chapter 9 specifies a wired update timeout of 5000 ms. The initial HELLO command must therefore be sent within this interval after the Secure Bootloader enters wired update mode.
 
-The INFO0 configuration prepared in Chapter 9 specifies a wired update timeout of 5000 ms. The initial HELLO command must therefore be sent within this interval after the Secure Bootloader enters wired update mode.
+Depending on the evaluation board configuration, UART communication can be established using either:
 
-**Note:** In Secure LCS, SWD and SWO access are disabled by default. Therefore, Secure Bootloader diagnostic output over SWO cannot be assumed to be available.
+- An external USB-to-UART adapter.
+- The onboard SEGGER J-Link CDC virtual COM port, provided that it is connected to the selected Apollo510 UART interface.
 
-The UART Boot Override interface provides access to device status and security configuration independently of the customer application.
+Under Ubuntu Linux, these interfaces typically appear as `/dev/ttyUSB0` and `/dev/ttyACM0`, respectively.
 
-Verification of firmware authentication and execution requires an additional observation mechanism, such as application-level diagnostics or authorized debug access.
+Both connection methods have been successfully validated during laboratory testing. The same UART commands and procedures apply to either interface.
+
+Throughout this guide, `/dev/ttyUSB0` is used as the default example. Replace it with the actual serial device name reported by the serial port enumeration utility.
+
+**Note:** In Secure LCS, unrestricted SWD and SWO access is disabled by default. Therefore, Secure Bootloader diagnostic output over SWO cannot be assumed to be available.
+
+While the UART STATUS response provides device identification and security configuration information, successful firmware authentication and application execution must be verified separately through application-level diagnostics or authorized debug access.
 
 #### 10.5.1 Connect the UART Interface
 
@@ -2066,7 +2078,7 @@ Change to the provisioning working directory:
 cd "$HOME/AmbiqSuite_5.2.0/tools/apollo510_scripts_prov"
 ```
 
-Identify the connected USB-UART adapter:
+Identify the available serial interfaces:
 
 ```bash
 python3 -m serial.tools.list_ports -v
@@ -2138,23 +2150,23 @@ SBL Version Minor =  13
 Max Storage =  0x6fe30
 Status =  0x91ee32b7
 State =  0xa
-chipId0 =  0xcb95aa7b
-chipId1 =  0x18c0c644
+chipId0 =  0xcb96817b
+chipId1 =  0x18c0c681
 SDCert =  0x7fc000
 Chip Revision =  0xeaf23
 SOCId =
-0x6bccf9b7
-0x862a7e4e
-0xf2dc0b6f
-0x44e656cd
-0x396fca2a
-0xb7032c1d
-0xaaaf005c
-0xbfc6f1
+0xbf0a5d41
+0x77eef09a
+0xe4f1f67d
+0xf17764e2
+0x52d2f03d
+0x254c258f
+0xa8ccb83a
+0xba978e4
 AMInfo =
 0x0
 0x222002a0
-0xb6800000
+0x49000000
 0x509
 0x402000
 0x0
@@ -2376,7 +2388,7 @@ This chapter describes the generation and installation of a device-specific Secu
 
 Secure Debug allows selected debugging capabilities to be restored through authenticated certificates, according to the device security configuration.
 
-The procedure uses the OEM cryptographic keys prepared in Chapter 6 and the device SOC-ID obtained through the Secure Bootloader UART interface in Section 10.5.6.
+The procedure uses the OEM cryptographic keys prepared in Chapter 6 and the device SOC-ID obtained through the Secure Bootloader UART interface in Chapter 10.5.6.
 
 The Secure Debug Certificate is installed through the Secure Bootloader wired update interface, independently of the customer application.
 
@@ -2559,8 +2571,8 @@ chip = apollo510
 app_file = ./oem_tools_pkg/cert_utils/cert_gen_utils/am_debug_cert_output/oem_dbg_cert_developer_pkg.bin
 load_address = 0x007FC000
 
-enc_algo = 0x0
-auth_algo = 0x0
+enc_algo = 0x1
+auth_algo = 0x1
 kek_index = 0x80
 
 image_type = wired
@@ -2585,9 +2597,9 @@ The configuration parameters are described below.
 | chip | Apollo510 | Apollo510 image generation configuration |
 | app_file | oem_dbg_cert_developer_pkg.bin | Complete OEM Secure Debug Certificate package |
 | load_address | 0x007FC000 | Destination address in MRAM |
-| enc_algo | 0 | No additional wired transport encryption |
-| auth_algo | 0 | No additional wired transport RSA authentication |
-| kek_index | 0x80 | Key encryption key index; not used when encryption is disabled |
+| enc_algo | 1 | Wired transport encryption enabled |
+| auth_algo | 1 | Wired transport RSA authentication enabled |
+| kek_index | 0x80 | First OTP key-bank AES key |
 | image_type | wired | Secure Bootloader wired download format |
 | ota | 0 | Direct wired download without OTA staging |
 | sbl_ota | 0 | SBL firmware update disabled |
@@ -2596,7 +2608,9 @@ The configuration parameters are described below.
 | key_table | ./amota/keys.ini | Existing OEM cryptographic key configuration |
 | wired_chunk_size | 0x40000 | Maximum wired image chunk size, 256 KiB |
 
-The transport image does not use additional encryption or RSA authentication. The Secure Debug Certificate itself contains the cryptographic signatures required for certificate-chain authentication by the device security subsystem.
+The wired download image uses encryption and authentication in accordance with the security configuration established during OEM provisioning.
+
+In addition to wired transport protection, the Secure Debug Certificate itself contains the cryptographic signatures required for certificate-chain authentication by the device security subsystem.
 
 The existing `keys.ini` file is reused without modification.
 
@@ -2634,13 +2648,21 @@ Display its size:
 stat -c '%n: %s bytes' ./amota/debug_cert_wired.bin
 ```
 
+For the configuration validated in this guideline, the expected result is:
+
+```text
+./amota/debug_cert_wired.bin: 3032 bytes
+```
+
+The actual package size may vary depending on the Secure Debug Certificate structure and the selected cryptographic configuration.
+
 The generated file contains the Secure Debug Certificate and the wired download metadata required by the Secure Bootloader.
 
 The binary package is now ready for transfer through UART.
 
 #### 11.6.3 Install and Activate the Secure Debug Certificate Using UART Boot Override
 
-Use the external USB-UART adapter as described in Chapter 10.5.
+Use the UART interface established as described in Section 10.5.
 
 The INFO0 configuration specifies a wired update timeout of 5000 ms.
 
@@ -2677,10 +2699,46 @@ Perform the following sequence:
 The expected communication begins with:
 
 ```text
-Connecting with Apollo510 over serial port /dev/ttyUSB0...
+Connecting with Apollo5 over serial port /dev/ttyUSB0...
 Sending Hello.
 Received response for Hello
 Received Status
+length = 0x60 bytes
+SBL Version Major =  1
+SBL Version Minor =  13
+Max Storage =  0x6fe30
+Status =  0x91ee32b7
+State =  0xa
+chipId0 =  0xcb96817b
+chipId1 =  0x18c0c681
+SDCert =  0x7fc000
+Chip Revision =  0xeaf23
+SOCId =
+0xbf0a5d41
+0x77eef09a
+0xe4f1f67d
+0xf17764e2
+0x52d2f03d
+0x254c258f
+0xa8ccb83a
+0xba978e4
+AMInfo =
+0x0
+0x222002a0
+0x49000000
+0x509
+0x402000
+0x0
+Found 1 segments with max size 0xBD8.
+Sending Update Command.
+number of updates needed =  1
+Sending block of size  0xbd8  from  0x0  to  0xbd8
+Received ACK
+0x0  to  0xbd8
+Sending Data Packet of length  3032
+0xd8 0xb
+Received ACK
+Done.
 ```
 
 After receiving the STATUS response, the utility transfers the wired image using the Secure Bootloader update protocol. The transfer consists of an UPDATE command followed by DATA messages containing the prepared image.
@@ -2700,6 +2758,10 @@ During normal device initialization, the device security subsystem evaluates the
 **Important**: Successful UART transmission confirms completion of the wired download operation but does not confirm activation of the requested Secure Debug permissions. The resulting debug access must be verified separately.
 
 #### 11.6.4 Verify Debug Access
+
+To independently verify the operation of the Secure Debug Certificate, ensure that the customer application does not enable debug access through the DCU.
+
+Laboratory validation was performed with the application-level debug enable mechanism disabled, ensuring that the observed debug access was independent of application-level debug authorization.
 
 Connect the SEGGER J-Link debugger to the Apollo510 through SWD.
 
@@ -2822,17 +2884,17 @@ stat -c '%n: %s bytes' ./amota/blank_cert_wired.bin
 For the configuration validated in this guideline, the expected result is:
 
 ```text
-./amota/blank_cert_wired.bin: 16416 bytes
+./amota/blank_cert_wired.bin: 16848 bytes
 ```
 
-The generated Wired Download image consists of the 16 KiB blank binary image and 32 bytes of Wired Download metadata.
+The generated Wired Download image consists of the 16 KiB blank binary image and 464 bytes of additional overhead associated with the wired download format, encryption, and authentication.
 
 ### 12.5. Remove the Secure Debug Certificate Using Boot Override UART
 
 Prepare the device for UART Wired Download:
 
 1. Terminate any active J-Link session.
-2. Ensure that the application-level debugger enable mechanism is inactive (GPIO94 = LOW, if implemented).
+2. Ensure that the application-level debugger enable mechanism is inactive.
 3. Activate Boot Override by pulling GPIO93 LOW.
 4. Reset the device.
 5. Execute the following command within the configured 5-second Wired Download timeout:
@@ -2854,25 +2916,48 @@ Connecting with Apollo5 over serial port /dev/ttyUSB0...
 Sending Hello.
 Received response for Hello
 Received Status
-...
+length = 0x60 bytes
+SBL Version Major =  1
+SBL Version Minor =  13
+Max Storage =  0x6fe30
+Status =  0x91ee32b7
+State =  0xa
+chipId0 =  0xcb96817b
+chipId1 =  0x18c0c681
 SDCert =  0x7fc000
-...
-Found 1 segments with max size 0x4020.
+Chip Revision =  0xeaf23
+SOCId =
+0xbf0a5d41
+0x77eef09a
+0xe4f1f67d
+0xf17764e2
+0x52d2f03d
+0x254c258f
+0xa8ccb83a
+0xba978e4
+AMInfo =
+0x0
+0x222002a0
+0x49000000
+0x509
+0x402000
+0x0
+Found 1 segments with max size 0x41D0.
 Sending Update Command.
 number of updates needed =  1
-Sending block of size  0x4020  from  0x0  to  0x4020
+Sending block of size  0x41d0  from  0x0  to  0x41d0
 Received ACK
 0x0  to  0x1ff4
 Sending Data Packet of length  8180
-0x20 0x40
+0xd0 0x41
 Received ACK
 0x1ff4  to  0x3fe8
 Sending Data Packet of length  8180
-0xff 0xff
+0x7a 0x2b
 Received ACK
-0x3fe8  to  0x4020
-Sending Data Packet of length  56
-0xff 0xff
+0x3fe8  to  0x41d0
+Sending Data Packet of length  488
+0xc0 0x55
 Received ACK
 Done.
 ```
@@ -2898,6 +2983,10 @@ During device initialization, the Secure BootROM (SBR) no longer has a valid Sec
 The effective debug permissions are consequently determined by the device Life Cycle State and the provisioned security policy, without the overrides previously authorized by the Secure Debug Certificate.
 
 ### 12.7. Verify Secure Debug Deactivation
+
+To independently verify the operation of the Secure Debug Certificate, ensure that the customer application does not enable debug access through the DCU.
+
+Laboratory validation was performed with the application-level debug enable mechanism disabled, ensuring that the observed debug access was independent of application-level debug authorization.
 
 Attempt to establish a new SWD connection using SEGGER J-Link:
 
